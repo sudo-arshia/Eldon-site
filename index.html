@@ -4,45 +4,58 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Eldon Construction</title>
+  <script>
+    /* Light or dark before first paint: the visitor's saved choice, else the device setting. */
+    (function () {
+      var t; try { t = localStorage.getItem('eldon-theme'); } catch (e) {}
+      document.documentElement.classList.toggle('dark', t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+    })();
+  </script>
   <meta name="description" content="Premium construction, refurbishment and development across London.">
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <!-- Scroll-scrubbed London film behind the whole site -->
-  <div class="film" aria-hidden="true"></div>
+  <div class="film" aria-hidden="true" data-base="assets/film/" data-stills="assets/img/"></div>
   <div class="shade" aria-hidden="true"></div>
 
   <!-- Glossy band: content melts into it as it passes the top of the screen -->
   <div class="top-glass" aria-hidden="true"></div>
 
   <header class="header">
-    <a href="#top"><img class="header__logo glow" src="assets/img/logo.webp" alt="Eldon Construction"></a>
-    <button class="menu-btn pill" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <a href="#top"><span class="logo header__logo glow" role="img" aria-label="Eldon Construction"></span></a>
     <nav class="nav" id="nav">
       <a class="pill" href="#top">Home</a>
       <a class="nav__link" href="#about">About Us</a>
       <a class="nav__link" href="#services">Our Services</a>
       <a class="nav__link" href="#projects">Projects</a>
       <a class="nav__link" href="#cta">Contact</a>
-      <a class="pill" href="#cta">Enquire →</a>
+      <a class="pill pill--enquire" href="#cta">Enquire →</a>
     </nav>
+    <button class="theme-btn" type="button" aria-label="Switch to dark mode">
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.100 2.100M4.900 19.100 7 17M17 7l2.100-2.100"/></svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500Z"/></svg>
+    </button>
+    <button class="menu-btn pill" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
   </header>
 
   <div class="progress" aria-hidden="true"><div></div></div>
 
   <section class="hero" id="top">
-    <img class="hero__logo" src="assets/img/logo-eldon.webp" alt="Eldon Construction">
-    <h1 class="hero__tag">Building London.<br>Creating Legacies.</h1>
-    <div class="hero__intro">
-      <p>Premium construction, refurbishment and development across London. Built on trust, driven by excellence.</p>
-      <a class="pill pill--lg" href="#projects">View Our Work <span>→</span></a>
-    </div>
-    <div class="hero__foot">
-      <div><span class="rule"></span><b>01</b><span class="dim">02</span><span class="dim">03</span></div>
-      <div><span class="rule"></span>Shaping a stronger tomorrow</div>
+    <div class="hero__brand"><span class="logo hero__logo" role="img" aria-label="Eldon Construction"></span></div>
+    <div class="hero__below">
+      <h1 class="hero__tag">Building London.<br>Creating Legacies.</h1>
+      <div class="hero__intro">
+        <p>Premium construction, refurbishment and development across London. Built on trust, driven by excellence.</p>
+        <a class="pill pill--lg" href="#projects">View Our Work <span>→</span></a>
+      </div>
+      <div class="hero__foot">
+        <div><span class="rule"></span><b>01</b><span class="dim">02</span><span class="dim">03</span></div>
+        <div><span class="rule"></span>Shaping a stronger tomorrow</div>
+      </div>
     </div>
   </section>
 
@@ -116,7 +129,7 @@
 
   <footer class="footer">
     <div class="footer__row">
-      <img class="footer__logo glow" src="assets/img/logo.webp" alt="Eldon Construction">
+      <span class="logo footer__logo glow" role="img" aria-label="Eldon Construction"></span>
       <div class="footer__links">
         <a href="#top">Home</a><a href="#about">About</a><a href="#services">Services</a><a href="#projects">Projects</a><a href="#cta">Contact</a>
       </div>
