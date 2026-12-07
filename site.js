@@ -98,7 +98,7 @@
       node.style.backgroundSize = p.size || 'cover';
     };
     const FILTERS = ['All', ...new Set(PROJECTS.map(p => p.cat).filter(Boolean))];
-    const cards = PROJECTS.map(p => {
+    const makeCard = p => {
       const b = el('button', 'card');
       b.type = 'button';
       const img = el('div', 'card__img'); crop(img, p);
@@ -116,10 +116,20 @@
         modal.showModal();
       });
       return b;
+    };
+    const cards = PROJECTS.map(makeCard);
+    const grid = $('#grid');
+    let animate = false, pick = null;
+    // back to every project, without a transition of its own
+    const showAll = () => { animate = false; pick(0); };
+    const box = reduce ? null : projectShow($('#projects'), cards, grid, showAll);
+    pick = chips($('#filters'), FILTERS, i => {
+      const list = cards.filter((_, k) => i === 0 || PROJECTS[k].cat === FILTERS[i]);
+      if (box && animate) box.swap(list);
+      else grid.replaceChildren(...list);
+      animate = true;
     });
-    chips($('#filters'), FILTERS, i => {
-      $('#grid').replaceChildren(...cards.filter((_, k) => i === 0 || PROJECTS[k].cat === FILTERS[i]));
-    });
+    box?.start();
     modal.querySelector('.modal__close').addEventListener('click', () => modal.close());
     modal.addEventListener('click', e => { if (e.target === modal) modal.close(); });
     $('#modal-enquire').addEventListener('click', () => {
@@ -127,6 +137,192 @@
       modal.close();
       scrollToId('cta');
     });
+  }
+
+  // Featured projects, on one pinned screen: as the visitor scrolls, the project tiles fly in from
+  // the distance around the heading, then those same tiles come together into one box, where they
+  // can be filtered by category. With reduced motion there is only the box.
+  function projectShow(section, cards, grid, showAll) {
+    const panel = section?.querySelector('.panel');
+    const head = panel?.querySelector('.projects__head');
+    const heading = head?.firstElementChild;
+    if (!heading || !cards.length) return null;
+    const filters = head.querySelector('.chips');
+
+    const clamp = v => Math.min(1, Math.max(0, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smooth = t => t * t * (3 - 2 * t);
+    const make = cls => { const n = document.createElement('div'); n.className = cls; return n; };
+
+    const fly = make('fly'), stage = make('fly__stage'), title = heading.cloneNode(true), back = make('box__bg');
+    title.className = 'fly__title';
+    title.setAttribute('aria-hidden', 'true'); // the box carries the real heading
+    fly.style.height = 300 + Math.min(cards.length, 12) * 8 + 'vh';
+    panel.classList.remove('reveal', 'is-in');
+    panel.classList.add('box');
+    panel.prepend(back);
+    stage.append(title, panel);
+    fly.append(stage);
+    section.append(fly);
+    section.classList.add('block--tunnel');
+
+    const total = cards.length, half = Math.ceil(total / 2);
+    let size, shown = 0, running = false, turn = 0;
+    const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+    // 0 as the section reaches mid-screen, 1 as it lets go
+    const goal = () => clamp((size.h * 0.5 - fly.getBoundingClientRect().top) / (fly.offsetHeight - size.h * 0.5));
+
+    // choose columns and tile height so that every project fits the box on one screen
+    function measure() {
+      const w = stage.clientWidth, h = stage.clientHeight, small = w < 768;
+      const top = Math.max(0, $('.header')?.getBoundingClientRect().bottom || 0);
+      const css = getComputedStyle(panel), gridCss = getComputedStyle(grid);
+      const pad = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom) + 2;
+      const gap = parseFloat(gridCss.rowGap) || 0;
+      const headH = head.offsetHeight + parseFloat(getComputedStyle(head).marginBottom);
+      const room = (h - top - 12 - pad - headH) * (h < 500 ? 1 : 0.8), width = grid.clientWidth;
+      let best = null;
+      for (let cols = 1; cols <= total; cols++) {
+        const rows = Math.ceil(total / cols);
+        const cw = (width - (cols - 1) * gap) / cols;
+        const ch = Math.min((room - (rows - 1) * gap) / rows, cw * 1.25, 320);
+        const score = Math.min(cw, ch * 1.35);
+        if (!best || score > best.score) best = { cols, rows, cw, ch, score };
+      }
+      const tile = Math.floor(Math.max(64, best.ch));
+      grid.style.gridTemplateColumns = `repeat(${best.cols}, minmax(0, 1fr))`;
+      grid.style.setProperty('--tile-h', tile + 'px');
+      grid.classList.toggle('is-compact', best.cw < 190 || tile < 140);
+      grid.classList.toggle('is-tiny', tile < 100);
+      // the top of the box stays put when a category leaves fewer tiles
+      const full = pad + headH + best.rows * tile + (best.rows - 1) * gap;
+      panel.style.top = Math.round(top + Math.max(6, (h - top - full) / 2)) + 'px';
+      title.style.top = Math.round(top + (h - top) / 2) + 'px';
+      size = { w, h, small, top, titleHalf: title.offsetHeight / 2 };
+    }
+
+    function paint() {
+      const { w, h, small, top, titleHalf } = size;
+      const middle = top + (h - top) / 2;
+      const list = [...grid.children], n = list.length, upper = Math.ceil(n / 2);
+      // read every slot before moving any tile
+      const slots = list.map(c => ({
+        w: c.offsetWidth, h: c.offsetHeight,
+        x: panel.offsetLeft + panel.clientLeft + grid.offsetLeft + c.offsetLeft + c.offsetWidth / 2,
+        y: panel.offsetTop + panel.clientTop + grid.offsetTop + c.offsetTop + c.offsetHeight / 2,
+      }));
+      list.forEach((card, i) => {
+        const slot = slots[i], above = i < upper;
+        const row = above ? upper : n - upper, k = above ? i : i - upper;
+        const rank = (above ? k * 2 : k * 2 + 1) / Math.max(1, total - 1); // above and below take turns
+        const come = clamp((shown - 0.02 - rank * 0.28) / 0.18);
+        const join = smooth(clamp((shown - 0.52 - rank * 0.12) / 0.18));
+        if (join === 1) {
+          card.style.transform = card.style.opacity = card.style.zIndex = card.style.pointerEvents = '';
+          card.classList.remove('is-flying');
+          return;
+        }
+        // where it hovers: one loose row above the heading, one below
+        const room = (h - top) / 2 - titleHalf - 20;
+        const wide = w * (small ? 0.98 : 0.9) / Math.max(row, 1);
+        const scale = Math.min(wide * (small ? 0.92 : 0.74) / slot.w, Math.max(60, room) * 0.94 / slot.h, 1);
+        const hx = w / 2 + ((k + 0.5) / row - 0.5) * w * (small ? 0.98 : 0.9);
+        const arc = row > 2 && k > 0 && k < row - 1 ? 8 : -8; // the outer tiles sit a little closer in
+        const hy = middle + (above ? -1 : 1) * (titleHalf + 11 + slot.h * scale / 2 + Math.max(0, room - slot.h * scale) * 0.4 + arc);
+        const tilt = (i % 2 ? -1 : 1) * (3 + (i % 4) * 1.5);
+        // in from far away, towards its hovering place
+        const near = 1200 / (1200 + 1700 * Math.pow(1 - come, 3));
+        const drift = (1 - join) * come;
+        const fx = w / 2 + (hx - w / 2) * near - pointer.x * 26 * drift;
+        const fy = middle + (hy - middle) * near - pointer.y * 22 * drift;
+        const x = lerp(fx, slot.x, join) - slot.x;
+        const y = lerp(fy, slot.y, join) - slot.y;
+        const opacity = clamp(come * 2.2);
+        card.classList.add('is-flying');
+        card.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${lerp(scale * near, 1, join).toFixed(4)}) rotate(${(tilt * (1 - join) * (2 - come)).toFixed(2)}deg)`;
+        card.style.opacity = opacity.toFixed(3);
+        card.style.zIndex = Math.round(near * 100);
+        card.style.pointerEvents = opacity > 0.4 ? 'auto' : 'none';
+      });
+
+      // the heading holds the centre until the box takes over
+      const leave = clamp((shown - 0.5) / 0.1);
+      title.style.opacity = (Math.min(1, 0.25 + shown * 5) * (1 - leave)).toFixed(3);
+      title.style.transform = `scale(${(lerp(0.8, 1, clamp(shown / 0.45)) + leave * 0.12).toFixed(3)})`;
+      const rise = smooth(clamp((shown - 0.5) / 0.18));
+      back.style.opacity = rise.toFixed(3);
+      back.style.transform = rise < 1 ? `translateY(${((1 - rise) * 70).toFixed(1)}px) scale(${(0.94 + 0.06 * rise).toFixed(4)})` : '';
+      filters.style.opacity = clamp((shown - 0.74) / 0.1).toFixed(3);
+      filters.style.pointerEvents = shown > 0.8 ? '' : 'none';
+    }
+
+    // once the box has come apart again, every project takes part in the flight
+    function restore() {
+      if (shown >= 0.5 || grid.children.length === total) return;
+      turn++;
+      const had = new Set(grid.children);
+      cards.forEach(c => c.getAnimations().forEach(a => a.cancel()));
+      grid.style.minHeight = '';
+      showAll();
+      cards.filter(c => !had.has(c)).forEach(c => c.animate([{ opacity: 0, offset: 0 }], { duration: 400 }));
+    }
+
+    function step() {
+      const g = goal();
+      shown += (g - shown) * 0.12; // glide after the scroll position
+      pointer.x += (pointer.tx - pointer.x) * 0.08;
+      pointer.y += (pointer.ty - pointer.y) * 0.08;
+      running = Math.abs(g - shown) > 0.0005 || Math.abs(pointer.tx - pointer.x) + Math.abs(pointer.ty - pointer.y) > 0.004;
+      if (!running) shown = g;
+      restore();
+      paint();
+      if (running) requestAnimationFrame(step);
+    }
+    const wake = () => { if (!running) { running = true; requestAnimationFrame(step); } };
+
+    // a change of category: the old set fades away, the new one fades in tile by tile
+    async function swap(list) {
+      const mine = ++turn;
+      const old = [...grid.children];
+      old.forEach(c => c.getAnimations().forEach(a => a.cancel()));
+      const from = grid.offsetHeight;
+      grid.style.minHeight = from + 'px';
+      await Promise.all(old.map((c, i) => c.animate([{ opacity: 1 }, { opacity: 0, scale: 0.92, translate: '0 14px' }],
+        { duration: 240, delay: i * 25, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {})));
+      if (mine !== turn) return; // another category was picked meanwhile
+      old.forEach(c => c.getAnimations().forEach(a => a.cancel()));
+      grid.replaceChildren(...list);
+      grid.style.minHeight = '';
+      const to = grid.offsetHeight;
+      if (to !== from) grid.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 450, easing: 'cubic-bezier(.22,.61,.36,1)' });
+      list.forEach((c, i) => c.animate([{ opacity: 0, scale: 0.92, translate: '0 22px' }, { opacity: 1, scale: 1, translate: '0 0' }],
+        { duration: 520, delay: 80 + i * 70, easing: 'cubic-bezier(.22,.61,.36,1)', fill: 'backwards' }));
+      paint();
+    }
+
+    addEventListener('scroll', wake, { passive: true });
+    addEventListener('resize', () => { measure(); wake(); });
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      stage.addEventListener('pointermove', e => {
+        pointer.tx = (e.clientX / innerWidth - 0.5) * 2;
+        pointer.ty = (e.clientY / innerHeight - 0.5) * 2;
+        wake();
+      }, { passive: true });
+    }
+    // keyboard users: moving into the box scrolls on to where it is assembled
+    panel.addEventListener('focusin', e => {
+      if (!e.target.matches(':focus-visible') || goal() >= 0.84) return;
+      const start = fly.getBoundingClientRect().top + scrollY - size.h * 0.5;
+      scrollTo({ top: start + (fly.offsetHeight - size.h * 0.5) * 0.9 });
+    });
+
+    return {
+      swap,
+      start() {
+        measure(); shown = goal(); paint();
+        document.fonts?.ready.then(() => { measure(); paint(); });
+      },
+    };
   }
 
   // Enquiry form. WordPress sends it from the server; the static copy opens the visitor's email app.
@@ -170,7 +366,6 @@
 
   // Light and dark
   const root = document.documentElement, themeBtn = $('.theme-btn');
-  const saved = () => { try { return localStorage.getItem('eldon-theme'); } catch (e) { return null; } };
   const setTheme = dark => {
     root.classList.toggle('dark', dark);
     themeBtn?.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
@@ -181,7 +376,6 @@
     setTheme(dark);
     try { localStorage.setItem('eldon-theme', dark ? 'dark' : 'light'); } catch (e) {}
   });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { if (!saved()) setTheme(e.matches); });
 
   // Header, top fade, active link and progress bar
   const header = $('.header'), nav = $('.nav'), menu = $('.menu-btn'), bar = $('.progress div');
@@ -189,13 +383,16 @@
   menu?.addEventListener('click', () => menu.setAttribute('aria-expanded', nav.classList.toggle('is-open')));
   nav?.addEventListener('click', e => { if (e.target.closest('a')) closeMenu(); });
   const glass = $('.top-glass');
-  // Whatever crosses into the top 15% of the screen dissolves towards the edge.
+  // Whatever crosses into the top 10% of the screen dissolves towards the edge.
   const fading = $$('.hero__below > *, .block .panel, .footer');
   function fadeTop() {
-    const line = innerHeight * 0.15, edge = innerHeight * 0.025;
-    const tops = fading.map(n => n.getBoundingClientRect().top); // read everything before changing anything
+    const line = Math.max(innerHeight * 0.1, 72);
+    // read everything before changing anything
+    const tops = fading.map(n => n.getBoundingClientRect().top);
+    // the pinned project box rests inside the fade zone, so its fade starts only as it leaves
+    const rests = fading.map(n => (n.classList.contains('box') ? Math.min(line, n.offsetTop - 1) : line));
     fading.forEach((n, i) => {
-      const top = tops[i];
+      const top = tops[i], line = rests[i], edge = line / 6;
       const active = top < line && scrollY > 0;
       n.classList.toggle('is-fading', active);
       if (!active) return;
@@ -217,10 +414,10 @@
     if (bar) bar.style.height = (y / Math.max(1, document.documentElement.scrollHeight - innerHeight) * 100) + '%';
     let active = '';
     ['about', 'services', 'projects', 'cta'].forEach(id => {
-      const section = $('#' + id + ' .reveal');
+      const section = $('#' + id + ' .fly') || $('#' + id + ' .reveal');
       if (section && section.getBoundingClientRect().top < innerHeight * 0.55) active = id;
     });
-    $$('.nav .nav__link').forEach(a => a.classList.toggle('is-active', !!active && a.hash === '#' + active));
+    $$('.nav .nav__link').forEach(a => a.classList.toggle('is-active', a.hash === '#' + (active || 'top')));
   }
   // however often scroll fires, do the work once per drawn frame
   let queued = false;

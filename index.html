@@ -5,12 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Eldon Construction</title>
   <script>
-    /* Light or dark before first paint: the visitor's saved choice, else the device setting. */
+    /* Before first paint: the theme, and whether the opening animation plays. */
     (function () {
-      var t; try { t = localStorage.getItem('eldon-theme'); } catch (e) {}
-      document.documentElement.classList.toggle('dark', t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+      var root = document.documentElement, theme;
+      try { theme = localStorage.getItem('eldon-theme'); } catch (e) {}
+      // dark unless the visitor has chosen light
+      root.classList.toggle('dark', theme !== 'light');
+      // The opening animation: on the first open and on every refresh. Not on Back or Forward,
+      // not when arriving from another page of this site, and not for a link to a section.
+      // The browser's own record of this page load decides; nothing is remembered between loads.
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var entry = window.performance && performance.getEntriesByType('navigation')[0];
+      var kind = entry ? entry.type : 'navigate';
+      var inside = document.referrer.indexOf(location.protocol + '//' + location.host + '/') === 0;
+      if (kind === 'reload') {
+        history.scrollRestoration = 'manual';
+        if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+      } else if (kind !== 'navigate' || inside || location.hash) return;
+      root.classList.add('intro');
+      // should the animation script never arrive, show the page anyway
+      window.eldonIntroGuard = setTimeout(function () { root.classList.remove('intro'); history.scrollRestoration = 'auto'; }, 4000);
     })();
   </script>
+  <link rel="preload" as="image" href="assets/img/city.webp">
   <meta name="description" content="Premium construction, refurbishment and development across London.">
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,6 +38,7 @@
   <!-- Scroll-scrubbed London film behind the whole site -->
   <div class="film" aria-hidden="true" data-base="assets/film/" data-stills="assets/img/"></div>
   <div class="shade" aria-hidden="true"></div>
+  <div class="intro-veil" aria-hidden="true"></div>
 
   <!-- Glossy band: content melts into it as it passes the top of the screen -->
   <div class="top-glass" aria-hidden="true"></div>
@@ -28,7 +46,7 @@
   <header class="header">
     <a href="#top"><span class="logo header__logo glow" role="img" aria-label="Eldon Construction"></span></a>
     <nav class="nav" id="nav">
-      <a class="pill" href="#top">Home</a>
+      <a class="nav__link" href="#top">Home</a>
       <a class="nav__link" href="#about">About Us</a>
       <a class="nav__link" href="#services">Our Services</a>
       <a class="nav__link" href="#projects">Projects</a>
@@ -45,7 +63,17 @@
   <div class="progress" aria-hidden="true"><div></div></div>
 
   <section class="hero" id="top">
-    <div class="hero__brand"><span class="logo hero__logo" role="img" aria-label="Eldon Construction"></span></div>
+    <div class="hero__brand">
+      <svg class="hero__logo" viewBox="0 0 2172 492" role="img" aria-label="Eldon Construction">
+        <path d="M362 142H631V230H400L171 476H53Z"/>
+        <path d="M404 250H451L243 476H194Z"/>
+        <path d="M455 269H631V356H466.5V391.5H631V476H268Z"/>
+        <path d="M662.5 142H763.5V389H950V476H662.5Z"/>
+        <path fill-rule="evenodd" d="M971 142H1142C1251 142 1322.5 210 1322.5 309C1322.5 408 1251 476 1142 476H971ZM1071 227V391.5H1133C1181 391.5 1218.5 357 1218.5 309.5C1218.5 262 1181 227 1133 227Z"/>
+        <path fill-rule="evenodd" d="M1543.3 135.5C1655.3 135.5 1746 213.4 1746 309.5C1746 405.6 1655.3 483.5 1543.3 483.5C1431.3 483.5 1340.5 405.6 1340.5 309.5C1340.5 213.4 1431.3 135.5 1543.3 135.5ZM1543 221.5C1489.7 221.5 1446.5 261.1 1446.5 310C1446.5 358.9 1489.7 398.5 1543 398.5C1596.3 398.5 1639.5 358.9 1639.5 310C1639.5 261.1 1596.3 221.5 1543 221.5Z"/>
+        <path d="M1766.5 142H1865.5L2049 336.5V142H2151V476H2050L1867.5 288V476H1766.5Z"/>
+      </svg>
+    </div>
     <div class="hero__below">
       <h1 class="hero__tag">Building London.<br>Creating Legacies.</h1>
       <div class="hero__intro">
@@ -111,9 +139,9 @@
         <h2>Your vision. Our expertise.<br>Extraordinary results.</h2>
         <p class="muted">Discuss your next project with our team. We reply within one working day.</p>
         <ul class="details">
-          <li><span>✉</span><a href="mailto:hello@eldonconstruction.co.uk">hello@eldonconstruction.co.uk</a></li>
-          <li><span>☏</span>+44 20 7946 0000</li>
-          <li><span>⌖</span>London, United Kingdom</li>
+          <li><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h18v13H3zM3 6.5l9 7 9-7"/></svg></span><a href="mailto:hello@eldonconstruction.co.uk">hello@eldonconstruction.co.uk</a></li>
+          <li><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5h3.5l2 5-2.5 1.5a11 11 0 0 0 6 6l1.5-2.5 5 2V19a1.5 1.5 0 0 1-1.5 1.5C10.5 20.5 3.5 13.5 3.5 5A1.5 1.5 0 0 1 5 3.5Z"/></svg></span>+44 20 7946 0000</li>
+          <li><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.5s7-6.2 7-11.5a7 7 0 0 0-14 0c0 5.3 7 11.5 7 11.5Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>London, United Kingdom</li>
         </ul>
       </div>
       <form class="panel reveal" id="form" novalidate>
@@ -158,5 +186,7 @@
 
   <script src="film.js"></script>
   <script src="site.js"></script>
+  <script src="vendor/gsap.min.js"></script>
+  <script src="intro.js"></script>
 </body>
 </html>
